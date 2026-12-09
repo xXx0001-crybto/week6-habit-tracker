@@ -10,13 +10,15 @@ Test:
     pytest
 """
 
+import re
 import sqlite3
 from contextlib import closing
 from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from pydantic_core import PydanticCustomError
 
 DB_PATH = Path(__file__).parent / "habits.db"
 
@@ -47,12 +49,41 @@ def init_db() -> None:
 init_db()
 
 
+NAME_MAX_LENGTH = 100
+DAY_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
 class HabitIn(BaseModel):
-    name: str = Field(min_length=1)
+    name: str = Field(max_length=NAME_MAX_LENGTH)
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        """Reject empty or whitespace-only names; store the trimmed name."""
+        stripped = value.strip()
+        if not stripped:
+            raise PydanticCustomError(
+                "blank_name", "Habit name must not be empty or blank"
+            )
+        return stripped
 
 
 class CheckinIn(BaseModel):
-    day: date  # ISO date, e.g. "2026-09-22"
+    day: str  # ISO date, e.g. "2026-09-22"
+
+    @field_validator("day")
+    @classmethod
+    def day_is_iso_date(cls, value: str) -> str:
+        """Accept only a real calendar date written exactly as YYYY-MM-DD."""
+        if DAY_FORMAT.fullmatch(value):
+            try:
+                date.fromisoformat(value)
+                return value
+            except ValueError:
+                pass
+        raise PydanticCustomError(
+            "invalid_day", "Day must be a real date in YYYY-MM-DD format"
+        )
 
 
 @app.post("/habits")
