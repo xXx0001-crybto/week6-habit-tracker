@@ -1,7 +1,7 @@
 # Week 6 — AI Code Review & Testing: Habit Tracker
 
 **Student:** Riza Arslan
-**Coding agent:** Claude Code (VS Code extension)
+**Coding agent:** Claude (implementation and review help), Claude Code in VS Code (publishing, PRs, CodeRabbit follow-up)
 **AI reviewer:** CodeRabbit
 **Tasks implemented:** Task 1 (Streak) and Task 2 (Validation) from `docs/TASKS.md`
 
@@ -10,7 +10,11 @@
 | Task 1: Streak | `feature/streak` | PR_STREAK_LINK |
 | Task 2: Validation | `feature/validation` | PR_VALIDATION_LINK |
 
-Each branch has two commits, so the PR shows what the agent wrote and what my review changed:
+**How the review was done:** the line-by-line reviews below were AI-assisted. Claude helped me
+probe each one-shot version and draft the findings; I checked every finding against the diff
+and decided each fix and trade-off.
+
+Each branch has two commits, so the PR shows what the agent wrote and what the review changed:
 1. **Agent one-shot implementation:** the code the agent produced from a single prompt.
 2. **Fixes from manual review:** the issues I found reading the diff line by line, fixed.
 
@@ -28,13 +32,14 @@ Setup: `pip install -r requirements-dev.txt`. The rules live in `pyproject.toml`
 (ruff rule sets `E, W, F, I, B, UP, SIM`, line length 88). Fix locally with `black .`
 and `ruff check --fix .`.
 
-**CI:** `.github/workflows/ci.yml` runs all three on every push to `main` and every pull
-request. Each step stops the job on a non-zero exit, so one failing check fails the build.
+**CI:** `.github/workflows/ci.yml` runs all three on every push to `main`, every pull
+request, and on demand (`workflow_dispatch`). Each step stops the job on a non-zero exit, so one failing check fails the build.
 
 **Checking that they actually fail:**
 - A throwaway test `assert 1 + 1 == 3` → `1 failed, 3 passed`, `pytest` exit code **1**.
 - A file containing only `import os` → ruff `F401 'os' imported but unused`, exit code **1**.
 - `x=[1,2 ,3]` → `black --check` "would reformat", exit code **1**.
+- In CI: CI_FAIL_RUN
 
 **What they caught on this project:**
 - On the untouched starter, ruff found 2 lines over 88 characters and black wanted to
