@@ -25,3 +25,16 @@ def test_checkin_flow():
 def test_checkin_unknown_habit_404():
     r = client.post("/habits/99999/checkin", json={"day": "2026-09-22"})
     assert r.status_code == 404
+
+
+def test_streak_counts_consecutive_days():
+    from datetime import date, timedelta
+
+    hid = client.post("/habits", json={"name": "Walk"}).json()["id"]
+    today = date.today()
+    for offset in range(3):
+        day = (today - timedelta(days=offset)).isoformat()
+        client.post(f"/habits/{hid}/checkin", json={"day": day})
+    r = client.get(f"/habits/{hid}/streak")
+    assert r.status_code == 200
+    assert r.json()["streak"] == 3
