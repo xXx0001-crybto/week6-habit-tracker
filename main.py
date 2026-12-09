@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 from pydantic_core import PydanticCustomError
 
 DB_PATH = Path(__file__).parent / "habits.db"
@@ -54,16 +54,26 @@ DAY_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 class HabitIn(BaseModel):
-    name: str = Field(max_length=NAME_MAX_LENGTH)
+    name: str
 
     @field_validator("name")
     @classmethod
     def name_not_blank(cls, value: str) -> str:
-        """Reject empty or whitespace-only names; store the trimmed name."""
+        """Trim the name, then reject it if blank or over the length limit.
+
+        The length is checked here, after trimming, rather than with
+        Field(max_length=...), which would run on the untrimmed value.
+        """
         stripped = value.strip()
         if not stripped:
             raise PydanticCustomError(
                 "blank_name", "Habit name must not be empty or blank"
+            )
+        if len(stripped) > NAME_MAX_LENGTH:
+            raise PydanticCustomError(
+                "name_too_long",
+                "Habit name must be at most {max_length} characters",
+                {"max_length": NAME_MAX_LENGTH},
             )
         return stripped
 

@@ -45,6 +45,21 @@ def test_blank_habit_name_rejected(name):
 def test_overlong_habit_name_rejected():
     r = client.post("/habits", json={"name": "x" * 101})
     assert r.status_code == 422
+    assert error_message(r) == "Habit name must be at most 100 characters"
+
+
+def test_padded_name_within_limit_after_trimming_accepted():
+    # Found by CodeRabbit: the limit used to be checked before trimming.
+    r = client.post("/habits", json={"name": " " + "x" * 100 + " "})
+    assert r.status_code == 200
+    assert r.json()["name"] == "x" * 100
+
+
+def test_long_whitespace_only_name_reports_blank():
+    # Found by CodeRabbit: 101 spaces used to get the length error.
+    r = client.post("/habits", json={"name": " " * 101})
+    assert r.status_code == 422
+    assert error_message(r) == "Habit name must not be empty or blank"
 
 
 def test_habit_name_at_max_length_accepted():
