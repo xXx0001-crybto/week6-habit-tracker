@@ -7,14 +7,14 @@
 
 | | Branch | Pull request |
 |---|---|---|
-| Task 1: Streak | `feature/streak` | PR_STREAK_LINK |
-| Task 2: Validation | `feature/validation` | PR_VALIDATION_LINK |
+| Task 1: Streak | `feature/streak` | [#1](https://github.com/xXx0001-crybto/week6-habit-tracker/pull/1) |
+| Task 2: Validation | `feature/validation` | [#2](https://github.com/xXx0001-crybto/week6-habit-tracker/pull/2) |
 
 **How the review was done:** the line-by-line reviews below were AI-assisted. Claude helped me
 probe each one-shot version and draft the findings; I checked every finding against the diff
 and decided each fix and trade-off.
 
-Each branch has two commits, so the PR shows what the agent wrote and what the review changed:
+Each branch starts with two commits, so the PR shows what the agent wrote and what the review changed:
 1. **Agent one-shot implementation:** the code the agent produced from a single prompt.
 2. **Fixes from manual review:** the issues I found reading the diff line by line, fixed.
 
@@ -39,7 +39,7 @@ request, and on demand (`workflow_dispatch`). Each step stops the job on a non-z
 - A throwaway test `assert 1 + 1 == 3` → `1 failed, 3 passed`, `pytest` exit code **1**.
 - A file containing only `import os` → ruff `F401 'os' imported but unused`, exit code **1**.
 - `x=[1,2 ,3]` → `black --check` "would reformat", exit code **1**.
-- In CI: CI_FAIL_RUN
+- In CI: a throwaway branch with that failing test, run through CI, [failed at the pytest step](https://github.com/xXx0001-crybto/week6-habit-tracker/actions/runs/48205285556) after ruff and black passed. Both PRs' CI runs are green.
 
 **What they caught on this project:**
 - On the untouched starter, ruff found 2 lines over 88 characters and black wanted to
@@ -94,11 +94,32 @@ the unknown-habit test fails with `200 == 404`, so the tests catch the original 
 
 ### CodeRabbit's review
 
-CODERABBIT_STREAK
+[CodeRabbit's comment on PR #1](https://github.com/xXx0001-crybto/week6-habit-tracker/pull/1#issuecomment-7537149052)
+
+- **No actionable comments.** Merge risk rated "Minimal".
+- Its summary of the change was accurate: 404 for an unknown habit, 0 without a check-in
+  today, distinct valid days counted backwards from today, and the edge-case tests.
+- Its security note: any caller can read any habit's streak by id. That's true, but it's
+  true of the whole starter app (there are no users or auth), so it isn't something this
+  PR introduced.
 
 ### My review vs. CodeRabbit
 
-COMPARISON_STREAK
+| | Me | CodeRabbit |
+|---|---|---|
+| Unknown habit returned 200 | Found (in the one-shot code) | — (already fixed when it reviewed) |
+| Malformed stored day → 500 | Found | — (already fixed) |
+| Wall-clock `date.today()` in tests | Found | — (already fixed) |
+| Missing edge-case tests | Found, added 8 | — (described the 8 tests correctly) |
+| "No check-in today = 0" design choice | Documented as a trade-off | Restated it in the summary, didn't question it |
+| No auth on habit ids | Not raised (app-wide, out of scope) | Raised as a low-risk note |
+
+**Where it was better:** it summarised the PR well and checked the security impact,
+which I didn't think about for a read-only endpoint.
+**Where it was worse:** nothing for me to act on. Because it reviewed the PR after my
+fixes, every bug I'd found was already gone. A clean review here means "nothing left that
+it noticed", not "it would have caught the original bugs". I can't tell from this PR
+whether it would have.
 
 ---
 
@@ -133,7 +154,7 @@ I read the diff, then sent the one-shot version the inputs a user or attacker wo
 | 3 | `CheckinIn.day: date` | Pydantic's `date` type is lenient: it accepts midnight datetimes and Unix timestamps, so "malformed" values still get in. | Correctness | Keep `day: str`; accept only `YYYY-MM-DD` that is a real date |
 | 4 | `INSERT … (habit_id, checkin.day)` | With `day: date`, a `date` object goes into sqlite3, which uses the default date adapter, deprecated since Python 3.12 (I run 3.14). It warns now and will break when it's removed. | Correctness / maintenance | Store the validated string |
 | 5 | Error messages | The task asks for a clear message. Pydantic's were "String should have at least 1 character" and "Input should be a valid date or datetime, input is too short". | API shape | Custom messages: "Habit name must not be empty or blank", "Day must be a real date in YYYY-MM-DD format" |
-| 6 | Tests | Two tests, one input each. No blank names, impossible dates, datetimes, numbers, or check that a rejected request stores nothing. | Test gap | 16 test cases (below) |
+| 6 | Tests | Two tests, one input each. No blank names, impossible dates, datetimes, numbers, or check that a rejected request stores nothing. | Test gap | 16 test cases (below), 18 after CodeRabbit's review |
 
 **Decisions (trade-offs):**
 - **422, not 400.** FastAPI already returns 422 for body validation errors, so every
@@ -142,22 +163,62 @@ I read the diff, then sent the one-shot version the inputs a user or attacker wo
   One storage format keeps sorting and the streak logic simple.
 - **Trimming names** changes what's stored: `"  Read  "` becomes `"Read"`.
 
-**Tests:** 3 blank names · name over 100 chars rejected · exactly 100 accepted · names
+**Tests:** 3 blank names · name over 100 chars rejected (with its message) · exactly 100 accepted · padded 100-char name accepted · 101 spaces reports "blank" · names
 trimmed · 7 malformed day strings (each checks the message and that nothing was stored) ·
 a number and `null` as `day` · leap day `2028-02-29` accepted.
-Against the one-shot version, 13 of these fail, including all 3 blank names and the Unix
+Against the one-shot version, 13 of the original 16 fail, including all 3 blank names and the Unix
 timestamp.
 
 ### CodeRabbit's review
 
-CODERABBIT_VALIDATION
+[CodeRabbit's review of PR #2](https://github.com/xXx0001-crybto/week6-habit-tracker/pull/2#pullrequestreview-6252641953)
+
+1. **Minor, functional correctness ([inline comment](https://github.com/xXx0001-crybto/week6-habit-tracker/pull/2#discussion_r4850346876)):**
+   `Field(max_length=100)` runs *before* my validator trims the name. So
+   `" " + "x"*100 + " "` was rejected even though the trimmed name is 100 characters,
+   and 101 spaces got the length error instead of "must not be empty or blank".
+   **I reproduced both, and it was right.** Fixed in
+   [`b4e5394`](https://github.com/xXx0001-crybto/week6-habit-tracker/commit/b4e539467c112dc6aeb779e1c95b0fcfa76ace56): the length check
+   moved into the validator after trimming, with a clear message and two boundary tests.
+2. **Trivial, reliability:** `field_validator` needs Pydantic 2, but `requirements.txt`
+   didn't say so, so an old Pydantic 1 environment would fail at import. Valid; I added
+   `pydantic>=2` in the same commit.
+
+Its summary of the PR was accurate, and it rated the merge risk "Low".
 
 ### My review vs. CodeRabbit
 
-COMPARISON_VALIDATION
+| | Me | CodeRabbit |
+|---|---|---|
+| Whitespace-only names accepted | Found | — (already fixed) |
+| No length limit | Found | — (already fixed) |
+| Lenient `date` type (datetimes, Unix timestamps) | Found by sending real inputs | — (already fixed) |
+| Deprecated sqlite3 date adapter | Found via `-W error::DeprecationWarning` | — (already fixed) |
+| Generic error messages | Found | — (already fixed) |
+| **Length checked before trimming** | **Missed.** I introduced this in my own fix | **Found**, with exact inputs to reproduce it |
+| **Pydantic 2 not declared** | **Missed** | **Found** |
+
+**Where it was better:** it found a bug in *my* fix. I added trimming and a length limit
+in two different places and didn't think about which runs first. CodeRabbit knew
+Pydantic's validator order, gave two concrete inputs, and both reproduced exactly. It also
+spotted a dependency assumption I'd never have looked for.
+**Where it was worse:** it had less context. It didn't know the agent's one-shot version
+had worse problems, and its comments were about edge cases of the final code, not the
+behaviour problems I found by actually calling the API with bad input.
+**Heuristic I'll use:** treat each AI comment as a claim to reproduce, not a verdict.
+Both of these reproduced, so I fixed them; if one hadn't, I'd have replied and skipped it.
 
 ---
 
 ## What I learned
 
-WHAT_I_LEARNED
+The guardrails and the reviews caught completely different things. Ruff, black and the
+tests never failed on the agent's code, because the bugs were in behaviour nobody had
+written a test for yet, so "CI is green" only meant the code matched the tests that
+existed. My manual review found the big behaviour bugs by sending the API real bad
+input, and CodeRabbit then found a bug I had introduced in my own fix (the length limit
+running before trimming), which shows a reviewer is worth having even after you've
+reviewed carefully yourself. I'd trust an AI reviewer as a second pair of eyes whose
+every comment I reproduce before acting on it, but not as the only review: it saw only
+the final diff, and a clean review on PR #1 told me nothing about the bugs that had
+already been fixed.
