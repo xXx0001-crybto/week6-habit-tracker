@@ -95,15 +95,34 @@ def list_checkins(habit_id: int):
     return [r["day"] for r in rows]
 
 
+def today() -> date:
+    """Return the current date. Tests monkeypatch this to pin "today"."""
+    return date.today()
+
+
+def parse_day(value: str) -> date | None:
+    """Parse a stored YYYY-MM-DD day, or return None if it is malformed."""
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 @app.get("/habits/{habit_id}/streak")
 def get_streak(habit_id: int):
+    """Count consecutive check-in days ending today. No check-in today means 0."""
     with closing(get_db()) as conn:
+        habit = conn.execute(
+            "SELECT id FROM habits WHERE id = ?", (habit_id,)
+        ).fetchone()
+        if habit is None:
+            raise HTTPException(status_code=404, detail="unknown habit")
         rows = conn.execute(
-            "SELECT day FROM checkins WHERE habit_id = ?", (habit_id,)
+            "SELECT DISTINCT day FROM checkins WHERE habit_id = ?", (habit_id,)
         ).fetchall()
-    days = {date.fromisoformat(r["day"]) for r in rows}
+    days = {d for d in (parse_day(r["day"]) for r in rows) if d is not None}
     streak = 0
-    current = date.today()
+    current = today()
     while current in days:
         streak += 1
         current -= timedelta(days=1)
