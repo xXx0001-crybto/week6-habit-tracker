@@ -27,6 +27,8 @@ Run `black .` and `ruff check --fix .` to fix formatting and auto-fixable lint l
 - `POST /habits/{id}/checkin` `{ "day": "2026-09-22" }`
 - `GET /habits/{id}/checkins`
 
+Validation: habit names must not be blank (trimmed, max 100 chars); `day` must be a real date in `YYYY-MM-DD`. Invalid input returns 422 with a clear message.
+
 ## Files
 - `main.py` — the app
 - `test_main.py` — pytest suite

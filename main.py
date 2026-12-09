@@ -10,12 +10,15 @@ Test:
     pytest
 """
 
+import re
 import sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+from pydantic_core import PydanticCustomError
 
 DB_PATH = Path(__file__).parent / "habits.db"
 
@@ -46,12 +49,51 @@ def init_db() -> None:
 init_db()
 
 
+NAME_MAX_LENGTH = 100
+DAY_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
 class HabitIn(BaseModel):
     name: str
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        """Trim the name, then reject it if blank or over the length limit.
+
+        The length is checked here, after trimming, rather than with
+        Field(max_length=...), which would run on the untrimmed value.
+        """
+        stripped = value.strip()
+        if not stripped:
+            raise PydanticCustomError(
+                "blank_name", "Habit name must not be empty or blank"
+            )
+        if len(stripped) > NAME_MAX_LENGTH:
+            raise PydanticCustomError(
+                "name_too_long",
+                "Habit name must be at most {max_length} characters",
+                {"max_length": NAME_MAX_LENGTH},
+            )
+        return stripped
 
 
 class CheckinIn(BaseModel):
     day: str  # ISO date, e.g. "2026-09-22"
+
+    @field_validator("day")
+    @classmethod
+    def day_is_iso_date(cls, value: str) -> str:
+        """Accept only a real calendar date written exactly as YYYY-MM-DD."""
+        if DAY_FORMAT.fullmatch(value):
+            try:
+                date.fromisoformat(value)
+                return value
+            except ValueError:
+                pass
+        raise PydanticCustomError(
+            "invalid_day", "Day must be a real date in YYYY-MM-DD format"
+        )
 
 
 @app.post("/habits")
