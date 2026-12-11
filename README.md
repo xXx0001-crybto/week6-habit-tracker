@@ -26,6 +26,7 @@ Run `black .` and `ruff check --fix .` to fix formatting and auto-fixable lint l
 - `GET /habits`
 - `POST /habits/{id}/checkin` `{ "day": "2026-09-22" }`
 - `GET /habits/{id}/checkins`
+- `GET /habits/{id}/streak`: consecutive check-in days ending today (0 if no check-in today)
 
 ## Files
 - `main.py` — the app
